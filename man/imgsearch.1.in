@@ -1,0 +1,52 @@
+.TH imgsearch 1 "@PROJECT_YEAR@" "@PROJECT_VERSION@" "User Commands"
+.SH NAME
+imgsearch \- REST client for similar image search
+.SH SYNOPSIS
+.B imgsearch
+[OPTIONS] [IMAGE]
+.SH DESCRIPTION
+Calls \fBPOST /api/v1/images/search\fR with optional tag filters and pagination.
+.PP
+These tools expect \fBbash\fR(1), \fBcurl\fR(1), and \fBjq\fR(1). Many options come from the \fBcliboot\fR helper (\fBshlib\-import\fR).
+.SH OPTIONS
+.TP
+.BR \-S ", " \-k
+Service URL and access key.
+.TP
+.BR \-b ", " \-f ", " \-u
+Query image.
+.TP
+.BR \-t\~ TAG ", " \-\-tag= TAG
+Tags (repeat).
+.TP
+.B \-\-tag\-logic= N
+0=AND, 1=OR.
+.TP
+.B \-\-pn= N ", " \-\-rn= N
+Page start and page size.
+.TP
+.BR \-q ", " \-v ", " \-h ", " \-\-version
+Standard options.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Success.
+.TP
+.B non\-zero
+Error from the shell wrapper or HTTP layer.
+
+.SH "SEE ALSO"
+.BR curl (1),
+.BR jq (1).
+.SH AUTHOR
+Written by @PROJECT_AUTHOR@ <@PROJECT_EMAIL@>.
+.SH COPYRIGHT
+Copyright \(co @PROJECT_YEAR@.
+License AGPL-3.0-or-later. This is free software: you are free to change and
+redistribute it under the terms of the GNU Affero General Public License.
+There is NO WARRANTY, to the extent permitted by law.
+See the LICENSE file in the source distribution for the full license text,
+including supplemental terms stating this project opposes AI exploitation and
+AI hegemony, and rejects mindless MIT-style licensing and politically naive
+BSD-style licensing.
+

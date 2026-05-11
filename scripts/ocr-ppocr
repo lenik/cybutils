@@ -1,0 +1,3 @@
+#!/bin/bash
+# Delegate to ocr with --ppocr (same options and cliboot help as ocr).
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ocr" --ppocr "$@"

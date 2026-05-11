@@ -1,0 +1,163 @@
+#!/bin/bash
+    : ${RCSID:=$Id: imgupdate 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="Update gallery image (POST /api/v1/images/update)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS] [IMAGE]"}
+
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+
+    . shlib-import cliboot
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    option -S --service-url =URL    "API base URL"
+    option -k --access-key =KEY     "Send X-Access-Key header"
+    option -b --base64 =STR         "Image as base64"
+    option -f --file =PATH          "Local image file"
+    option -u --url =URL            "Image URL"
+    option -c --cont-sign =SIG      "Image signature"
+    option -t --tag =TAG            "Tag (repeat)"
+    option -i --id =ID
+    option -o --object-id =OID
+    option -n --name =NAME
+    option    --filename =NAME
+    option -p --dir =DIR
+    option -d --description =TEXT
+    option -m --message =TEXT
+    option    --data =JSON
+    option -N --dry-run             "dry run, show what would be sent"
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    opt_mode=
+    opt_image=
+    opt_cont_sign=
+    opt_tags=()
+    opt_id=
+    opt_oid=
+    opt_name=
+    opt_filename=
+    opt_dir=
+    opt_description=
+    opt_message=
+    opt_data_json=
+    opt_dry_run=0
+
+function brief_json_build() {
+    local id="$1" oid="$2" name="$3" filename="$4" dir="$5" description="$6" message="$7" data_json="$8"
+    if command -v jq >/dev/null 2>&1; then
+        jq -c -n \
+            --arg id "$id" --arg oid "$oid" --arg name "$name" \
+            --arg filename "$filename" --arg dir "$dir" \
+            --arg description "$description" --arg message "$message" \
+            --arg data_raw "$data_json" \
+            '
+            {
+              id: $id, oid: $oid, name: $name, filename: $filename,
+              dir: $dir, description: $description, message: $message
+            }
+            | with_entries(select(.value != null and (.value | tostring | length) > 0))
+            | if ($data_raw | length) > 0 then . + {data: ($data_raw | fromjson)} else . end
+            '
+    elif command -v python3 >/dev/null 2>&1; then
+        BRIEF_ID="$id" BRIEF_OID="$oid" BRIEF_NAME="$name" BRIEF_FILENAME="$filename" \
+        BRIEF_DIR="$dir" BRIEF_DESC="$description" BRIEF_MSG="$message" BRIEF_DATA="$data_json" \
+        python3 - <<'PY'
+import json, os
+
+def pick(k):
+    v = os.environ.get(k, "")
+    return v if v else None
+
+obj = {}
+for key, env in [
+    ("id", "BRIEF_ID"), ("oid", "BRIEF_OID"), ("name", "BRIEF_NAME"),
+    ("filename", "BRIEF_FILENAME"), ("dir", "BRIEF_DIR"),
+    ("description", "BRIEF_DESC"), ("message", "BRIEF_MSG"),
+]:
+    v = pick(env)
+    if v is not None:
+        obj[key] = v
+raw = os.environ.get("BRIEF_DATA", "").strip()
+if raw:
+    try:
+        obj["data"] = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"invalid --data JSON: {e}") from e
+print(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
+PY
+    else
+        die "need jq or python3 to build brief JSON"
+    fi
+}
+
+function setopt() {
+    case "$1" in
+        -S|--service-url) SERVICE_URL=$2;;
+        -k|--access-key) ACCESS_KEY=$2;;
+        -b|--base64) opt_mode=base64 opt_image=$2;;
+        -f|--file) opt_mode=file opt_image=$2;;
+        -u|--url) opt_mode=url opt_image=$2;;
+        -c|--cont-sign) opt_cont_sign=$2;;
+        -t|--tag) opt_tags+=("$2");;
+        -i|--id) opt_id=$2;;
+        -o|--object-id) opt_oid=$2;;
+        -n|--name) opt_name=$2;;
+        --filename) opt_filename=$2;;
+        -p|--dir) opt_dir=$2;;
+        -d|--description) opt_description=$2;;
+        -m|--message) opt_message=$2;;
+        --data) opt_data_json=$2;;
+        -N|--dry-run) opt_dry_run=1;;
+        -h|--help) help "$1"; exit;;
+        -q|--quiet) LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose) LOGLEVEL=$((LOGLEVEL + 1));;
+        --version) show_version; exit;;
+        *) die "invalid option: $1";;
+    esac
+}
+
+function main() {
+    if [ -z "$opt_mode" ] && [ $# -eq 1 ]; then
+        opt_mode=file
+        opt_image=$1
+        shift
+    fi
+    [ $# -eq 0 ] || die "unexpected arguments: $*"
+
+    local meta=0
+    [ -n "$opt_id$opt_oid$opt_name$opt_filename$opt_dir$opt_description$opt_message$opt_data_json" ] && meta=1
+    [ -n "$opt_tags" ] && meta=1
+
+    [ -n "$opt_mode" ] || [ -n "$opt_cont_sign" ] || [ "$meta" -eq 1 ] || \
+        die "provide image (-b/-f/-u), --cont-sign, and/or metadata/tags"
+
+    local base curl_args form brief
+    base="${SERVICE_URL%/}"
+    curl_args=(-H "Accept: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    
+
+    form=()
+    case "$opt_mode" in
+        base64) form+=(-F "image=$opt_image");;
+        file) form+=(-F "imageFile=@${opt_image};type=application/octet-stream");;
+        url) form+=(-F "url=$opt_image");;
+    esac
+    [ -n "$opt_cont_sign" ] && form+=(-F "cont_sign=$opt_cont_sign")
+    if [ "$meta" -eq 1 ]; then
+        brief=$(brief_json_build "$opt_id" "$opt_oid" "$opt_name" "$opt_filename" "$opt_dir" "$opt_description" "$opt_message" "$opt_data_json")
+        form+=(-F "brief=$brief")
+    fi
+    [ -n "$opt_tags" ] && form+=(-F "tags=$opt_tags")
+
+    curl "${curl_args[@]}" "${form[@]}" "$base/api/v1/images/update"
+    printf '\n'
+}
+
+boot "$@"

@@ -1,0 +1,20 @@
+# bash completion for txt2sql-heartbeat -*- shell-script -*-
+
+_txt2sql_heartbeat()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -q -v -h --service-url --access-key --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _txt2sql_heartbeat txt2sql-heartbeat
+
+# ex: ts=4 sw=4 et filetype=sh

@@ -1,0 +1,107 @@
+#!/bin/bash
+    : ${RCSID:=$Id: txt2sql 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="Natural language to SQL (POST /api/v1/text2sql/convert)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS] [-m MESSAGE | --] [MESSAGE]"}
+
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    . shlib-import cliboot
+
+    option -S --service-url =URL   "API base URL"
+    option -k --access-key =KEY    "Send X-Access-Key header"
+    option -m --message =TEXT      "Natural language query"
+    option --ddl-file =PATH        "Read dbDDL from file"
+    option -D --db-ddl =TEXT       "dbDDL string"
+    option --max-tokens =N         "Max tokens"
+    option --model =ID             "Model id"
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    message=
+    ddl_file=
+    db_ddl=
+    max_tokens=
+    model=
+
+function setopt() {
+    case "$1" in
+        -S|--service-url) SERVICE_URL=$2;;
+        -k|--access-key) ACCESS_KEY=$2;;
+        -m|--message) message=$2;;
+        --ddl-file) ddl_file=$2;;
+        -D|--db-ddl) db_ddl=$2;;
+        --max-tokens) max_tokens=$2;;
+        --model) model=$2;;
+        -h|--help) help "$1"; exit;;
+        -q|--quiet) LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose) LOGLEVEL=$((LOGLEVEL + 1));;
+        --version) show_version; exit;;
+        *) die "invalid option: $1";;
+    esac
+}
+
+function main() {
+    if [ -z "$message" ] && [ $# -ge 1 ]; then
+        message=$1
+        shift
+    fi
+    [ -n "$message" ] || die "message is required (-m or positional)"
+    [ $# -eq 0 ] || die "unexpected arguments: $*"
+
+    if [ -n "$ddl_file" ]; then
+        [ -f "$ddl_file" ] || die "ddl file not found: $ddl_file"
+        db_ddl=$(cat "$ddl_file")
+    fi
+
+    local body base
+    base="${SERVICE_URL%/}"
+
+    if command -v jq >/dev/null 2>&1; then
+        body=$(jq -n \
+            --arg message "$message" \
+            --arg dbDDL "$db_ddl" \
+            --arg model "$model" \
+            --argjson maxTokens "${max_tokens:-null}" \
+            '
+            {message: $message}
+            | if ($dbDDL | length) > 0 then . + {dbDDL: $dbDDL} else . end
+            | if ($model | length) > 0 then . + {model: $model} else . end
+            | if $maxTokens == null then . else . + {maxTokens: $maxTokens} end
+            ')
+    elif command -v python3 >/dev/null 2>&1; then
+        body=$(MSG="$message" DDL="$db_ddl" MAX="$max_tokens" MOD="$model" python3 - <<'PY'
+import json, os
+obj = {"message": os.environ["MSG"]}
+d = os.environ.get("DDL", "")
+if d:
+    obj["dbDDL"] = d
+m = os.environ.get("MOD", "")
+if m:
+    obj["model"] = m
+mx = os.environ.get("MAX", "").strip()
+if mx:
+    obj["maxTokens"] = int(mx)
+print(json.dumps(obj, ensure_ascii=False))
+PY
+)
+    else
+        die "need jq or python3 to build JSON body"
+    fi
+
+    local curl_args=(-H "Accept: application/json" -H "Content-Type: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    
+
+    curl "${curl_args[@]}" -d "$body" "$base/api/v1/text2sql/convert"
+    printf '\n'
+}
+
+boot "$@"

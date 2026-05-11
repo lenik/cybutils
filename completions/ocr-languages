@@ -1,0 +1,20 @@
+# bash completion for ocr-languages -*- shell-script -*-
+
+_ocr_languages()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -q -v -h --service-url --access-key --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _ocr_languages ocr-languages
+
+# ex: ts=4 sw=4 et filetype=sh

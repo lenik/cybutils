@@ -1,0 +1,55 @@
+.TH speechsynth 1 "@PROJECT_YEAR@" "@PROJECT_VERSION@" "User Commands"
+.SH NAME
+speechsynth \- Request text\-to\-speech synthesis
+.SH SYNOPSIS
+.B speechsynth
+[OPTIONS]
+.SH DESCRIPTION
+POST \fB/api/v1/speech/synthesize\fR; prints or saves encoded audio metadata as implemented in the script.
+.PP
+These tools expect \fBbash\fR(1), \fBcurl\fR(1), and \fBjq\fR(1). Many options come from the \fBcliboot\fR helper (\fBshlib\-import\fR).
+.SH OPTIONS
+.TP
+.BR \-S ", " \-k
+Service URL and access key.
+.TP
+.BR \-t\~ TEXT ", " \-\-text= TEXT
+Text to synthesize (required).
+.TP
+.B \-\-voice\-type= TYPE
+Default \fBfemale_cn\fR.
+.TP
+.B \-\-speed= N
+0.5–2.0, default 1.
+.TP
+.B \-\-format= FMT
+\fBmp3\fR, \fBwav\fR, or \fBm4a\fR (default \fBmp3\fR).
+.TP
+.B \-\-volume= N
+0.1–1.0, default 1.
+.TP
+.BR \-q ", " \-v ", " \-h ", " \-\-version
+Standard options.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Success.
+.TP
+.B non\-zero
+Error from the shell wrapper or HTTP layer.
+
+.SH "SEE ALSO"
+.BR curl (1),
+.BR jq (1).
+.SH AUTHOR
+Written by @PROJECT_AUTHOR@ <@PROJECT_EMAIL@>.
+.SH COPYRIGHT
+Copyright \(co @PROJECT_YEAR@.
+License AGPL-3.0-or-later. This is free software: you are free to change and
+redistribute it under the terms of the GNU Affero General Public License.
+There is NO WARRANTY, to the extent permitted by law.
+See the LICENSE file in the source distribution for the full license text,
+including supplemental terms stating this project opposes AI exploitation and
+AI hegemony, and rejects mindless MIT-style licensing and politically naive
+BSD-style licensing.
+

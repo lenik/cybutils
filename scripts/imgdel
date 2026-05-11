@@ -1,0 +1,84 @@
+#!/bin/bash
+    : ${RCSID:=$Id: imgdel 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="Delete gallery image (POST /api/v1/images/delete)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS] [IMAGE]"}
+    
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+
+    . shlib-import cliboot
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    option -S --service-url =URL    "API base URL"
+    option -k --access-key =KEY     "Send X-Access-Key header"
+    option -b --base64 =STR         "Image as base64"
+    option -f --file =PATH          "Local image file"
+    option -u --url =URL            "Image URL"
+    option -c --cont-sign =SIG      "Signature (repeat for batch)"
+    option -N --dry-run             "dry run, show what would be sent"
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    opt_mode=
+    opt_image=
+    opt_cont_csv=
+
+function setopt() {
+    case "$1" in
+        -S|--service-url) SERVICE_URL=$2;;
+        -k|--access-key) ACCESS_KEY=$2;;
+        -b|--base64) opt_mode=base64 opt_image=$2;;
+        -f|--file) opt_mode=file opt_image=$2;;
+        -u|--url) opt_mode=url opt_image=$2;;
+        -c|--cont-sign)
+            if [ -n "$opt_cont_csv" ]; then opt_cont_csv="$opt_cont_csv,$2"; else opt_cont_csv=$2; fi;;
+        -h|--help) help "$1"; exit;;
+        -q|--quiet) LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose) LOGLEVEL=$((LOGLEVEL + 1));;
+        --version) show_version; exit;;
+        *) die "invalid option: $1";;
+    esac
+}
+
+function main() {
+    if [ -z "$opt_mode" ] && [ $# -eq 1 ]; then
+        opt_mode=file
+        opt_image=$1
+        shift
+    fi
+    [ $# -eq 0 ] || die "unexpected arguments: $*"
+
+    if [ -n "$opt_cont_csv" ]; then
+        [ -z "$opt_mode" ] || die "do not mix --cont-sign with image inputs"
+    else
+        [ -n "$opt_mode" ] || die "provide image (-b/-f/-u or path) or --cont-sign"
+    fi
+
+    local base curl_args form
+    base="${SERVICE_URL%/}"
+    curl_args=(-H "Accept: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    
+
+    form=()
+    if [ -n "$opt_cont_csv" ]; then
+        form+=(-F "cont_sign=$opt_cont_csv")
+    else
+        case "$opt_mode" in
+            base64) form+=(-F "image=$opt_image");;
+            file) form+=(-F "imageFile=@${opt_image};type=application/octet-stream");;
+            url) form+=(-F "url=$opt_image");;
+        esac
+    fi
+
+    curl "${curl_args[@]}" "${form[@]}" "$base/api/v1/images/delete"
+    printf '\n'
+}
+
+boot "$@"

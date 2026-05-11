@@ -1,0 +1,61 @@
+#!/bin/bash
+    : ${RCSID:=$Id: speechdownload 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="Download synthesized speech (GET /api/v1/speech/download)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS]"}
+
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+
+    . shlib-import cliboot
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    option -S --service-url =URL   "API base URL"
+    option -k --access-key =KEY    "Send X-Access-Key header"
+    option -t --token =TOKEN       "Download token (required)"
+    option -o --output =FILE       "Write audio to file instead of stdout"
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    token=
+    output=
+
+function setopt() {
+    case "$1" in
+        -S|--service-url) SERVICE_URL=$2;;
+        -k|--access-key) ACCESS_KEY=$2;;
+        -t|--token) token=$2;;
+        -o|--output) output=$2;;
+        -h|--help) help "$1"; exit;;
+        -q|--quiet) LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose) LOGLEVEL=$((LOGLEVEL + 1));;
+        --version) show_version; exit;;
+        *) die "invalid option: $1";;
+    esac
+}
+
+function main() {
+    [ -n "$token" ] || die "--token is required"
+
+    local base curl_args
+    base="${SERVICE_URL%/}"
+    curl_args=(-H "Accept: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    
+
+    if [ -n "$output" ]; then
+        curl "${curl_args[@]}" -o "$output" --get "$base/api/v1/speech/download" \
+            --data-urlencode "token=$token"
+        _log1 "wrote $output"
+    else
+        curl "${curl_args[@]}" --get "$base/api/v1/speech/download" \
+            --data-urlencode "token=$token"
+    fi
+}
+
+boot "$@"

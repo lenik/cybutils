@@ -1,0 +1,89 @@
+#!/bin/bash
+    : ${RCSID:=$Id: speechsynth 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="Text-to-speech (POST /api/v1/speech/synthesize)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS]"}
+
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+
+    . shlib-import cliboot
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    option -S --service-url =URL   "API base URL"
+    option -k --access-key =KEY    "Send X-Access-Key header"
+    option -t --text =TEXT         "Text to synthesize (required)"
+    option --voice-type =TYPE      "Default female_cn"
+    option --speed =N              "0.5–2.0, default 1"
+    option --format =FMT           "mp3, wav, m4a (default mp3)"
+    option --volume =N             "0.1–1.0, default 1"
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    text=
+    voice_type=female_cn
+    speed=1
+    format=mp3
+    volume=1
+
+function setopt() {
+    case "$1" in
+        -S|--service-url) SERVICE_URL=$2;;
+        -k|--access-key) ACCESS_KEY=$2;;
+        -t|--text) text=$2;;
+        --voice-type) voice_type=$2;;
+        --speed) speed=$2;;
+        --format) format=$2;;
+        --volume) volume=$2;;
+        -h|--help) help "$1"; exit;;
+        -q|--quiet) LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose) LOGLEVEL=$((LOGLEVEL + 1));;
+        --version) show_version; exit;;
+        *) die "invalid option: $1";;
+    esac
+}
+
+function main() {
+    [ -n "$text" ] || die "--text is required"
+
+    local base body
+    base="${SERVICE_URL%/}"
+
+    if command -v jq >/dev/null 2>&1; then
+        body=$(jq -n \
+            --arg text "$text" \
+            --arg voiceType "$voice_type" \
+            --argjson speed "$speed" \
+            --arg format "$format" \
+            --argjson volume "$volume" \
+            '{text:$text,voiceType:$voiceType,speed:$speed,format:$format,volume:$volume}')
+    elif command -v python3 >/dev/null 2>&1; then
+        body=$(SYNTH_TEXT="$text" SYNTH_VOICE="$voice_type" SYNTH_SPEED="$speed" SYNTH_FMT="$format" SYNTH_VOL="$volume" python3 - <<'PY'
+import json, os
+print(json.dumps({
+    "text": os.environ["SYNTH_TEXT"],
+    "voiceType": os.environ["SYNTH_VOICE"],
+    "speed": float(os.environ["SYNTH_SPEED"]),
+    "format": os.environ["SYNTH_FMT"],
+    "volume": float(os.environ["SYNTH_VOL"]),
+}, ensure_ascii=False))
+PY
+)
+    else
+        die "need jq or python3 to build JSON body"
+    fi
+
+    local curl_args=(-H "Accept: application/json" -H "Content-Type: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    
+
+    curl "${curl_args[@]}" -d "$body" "$base/api/v1/speech/synthesize"
+    printf '\n'
+}
+
+boot "$@"

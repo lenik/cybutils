@@ -1,0 +1,20 @@
+Source: cybutils
+Section: utils
+Priority: optional
+Maintainer: Lenik <cybutils@bodz.net>
+Build-Depends: debhelper-compat (= 13), meson, ninja-build
+Standards-Version: 4.6.0
+Homepage: https://github.com/lenik/cybutils
+Rules-Requires-Root: no
+
+Package: cybutils
+Architecture: all
+Depends:
+    bash,
+    curl,
+    jq,
+    ${misc:Depends}
+Description: Bash CLI tools for Cyb image/OCR/speech/Text2SQL HTTP APIs
+ This package installs shell scripts that call REST endpoints (curl + jq),
+ plus bash-completion snippets and man pages. Shared curl helpers live in
+ /usr/share/cybutils/common.

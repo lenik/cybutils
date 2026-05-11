@@ -1,0 +1,88 @@
+#!/bin/bash
+    : ${RCSID:=$Id: imgsearch 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="Search similar images (POST /api/v1/images/search)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS] [IMAGE]"}
+    
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+
+    . shlib-import cliboot
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    option -S --service-url =URL   "API base URL"
+    option -k --access-key =KEY    "Send X-Access-Key header"
+    option -b --base64 =STR        "Image as base64"
+    option -f --file =PATH         "Local image file"
+    option -u --url =URL           "Image URL"
+    option -t --tag =TAG           "Tag 1–65535 (repeat; comma-sent)"
+    option --tag-logic =N          "0=AND, 1=OR"
+    option --pn =N                 "Page start"
+    option --rn =N                 "Page size"
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    mode=
+    val=
+    tags=
+    tag_logic=
+    pn=
+    rn=
+
+function setopt() {
+    case "$1" in
+        -S|--service-url) SERVICE_URL=$2;;
+        -k|--access-key) ACCESS_KEY=$2;;
+        -b|--base64) mode=base64 val=$2;;
+        -f|--file) mode=file val=$2;;
+        -u|--url) mode=url val=$2;;
+        -t|--tag)
+            if [ -n "$tags" ]; then tags="$tags,$2"; else tags=$2; fi;;
+        --tag-logic) tag_logic=$2;;
+        --pn) pn=$2;;
+        --rn) rn=$2;;
+        -h|--help) help "$1"; exit;;
+        -q|--quiet) LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose) LOGLEVEL=$((LOGLEVEL + 1));;
+        --version) show_version; exit;;
+        *) die "invalid option: $1";;
+    esac
+}
+
+function main() {
+    if [ -z "$mode" ] && [ $# -eq 1 ]; then
+        mode=file
+        val=$1
+        shift
+    fi
+    [ -n "$mode" ] || die "provide image via -b, -f, -u, or a file path argument"
+    [ $# -eq 0 ] || die "unexpected arguments: $*"
+
+    local base curl_args form
+    base="${SERVICE_URL%/}"
+    curl_args=(-H "Accept: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    
+
+    form=()
+    case "$mode" in
+        base64) form+=(-F "image=$val");;
+        file) form+=(-F "imageFile=@${val};type=application/octet-stream");;
+        url) form+=(-F "url=$val");;
+        *) die "internal: bad mode";;
+    esac
+    [ -n "$tags" ] && form+=(-F "tags=$tags")
+    [ -n "$tag_logic" ] && form+=(-F "tag_logic=$tag_logic")
+    [ -n "$pn" ] && form+=(-F "pn=$pn")
+    [ -n "$rn" ] && form+=(-F "rn=$rn")
+
+    curl "${curl_args[@]}" "${form[@]}" "$base/api/v1/images/search"
+    printf '\n'
+}
+
+boot "$@"

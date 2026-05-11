@@ -1,0 +1,111 @@
+# vim: set ft=sh :
+
+: ${SERVICE_URL:=${API_BASE_URL:-http://cyb50000.daqingmei.com/}}
+: ${ACCESS_KEY:=}
+
+CURL=/usr/bin/curl
+[ -x "$CURL" ] || CURL=$( which curl ) || die "curl not found"
+
+function run() {
+    if [ "$opt_dry_run" == 1 ]; then
+        echo "exec $*"
+    else
+        _log2 "Run $*"
+        if ! "$@"; then
+            err=$?
+            _error "Failed to run $*: $err"
+            return $err
+        fi
+    fi
+}
+
+function _curl_log_form_field() {
+    local val=$1 name content path
+    case "$val" in
+        *=*)
+            name=${val%%=*}
+            content=${val#*=}
+            ;;
+        *)
+            _log3 "curl form: $val"
+            return
+            ;;
+    esac
+    case "$content" in
+        @*)
+            path=${content#@}
+            path=${path%%;*}
+            case "$path" in
+                -) _log3 "curl form: ${name}=@- [stdin]" ;;
+                *) _log3 "curl form: ${name}=@${path} [file]" ;;
+            esac
+            ;;
+        \<*)
+            path=${content#<}
+            path=${path%%;*}
+            _log3 "curl form: ${name}=<${path} [file]" ;;
+        *)
+            if ((${#content} > 120)); then
+                _log3 "curl form: ${name}=${content:0:120}… (${#content} chars)"
+            else
+                _log3 "curl form: ${name}=${content}"
+            fi
+            ;;
+    esac
+}
+
+function _curl_log_form_fields() {
+    local i arg val
+    i=1
+    while (( i <= $# )); do
+        arg=${!i}
+        case "$arg" in
+            -F|--form)
+                ((i++))
+                (( i <= $# )) || break
+                _curl_log_form_field "${!i}"
+                ;;
+            -F*)
+                val=${arg#-F}
+                if [ -n "$val" ]; then
+                    _curl_log_form_field "$val"
+                else
+                    ((i++))
+                    (( i <= $# )) || break
+                    _curl_log_form_field "${!i}"
+                fi
+                ;;
+            --form=*)
+                _curl_log_form_field "${arg#--form=}"
+                ;;
+            --form)
+                ((i++))
+                (( i <= $# )) || break
+                _curl_log_form_field "${!i}"
+                ;;
+        esac
+        ((i++))
+    done
+}
+
+function curl() {
+    local curlopts=(--show-error)
+    local i
+
+    for (( i = 2; i < LOGLEVEL; i++ )); do
+        curlopts+=(-v)
+    done
+    for (( i = LOGLEVEL; i <= 0; i++ )); do  
+        curlopts+=(-s)
+    done
+
+    if (( LOGLEVEL >= 3 )); then
+        _curl_log_form_fields "$@"
+    fi
+
+    if (( LOGLEVEL >= 4 )); then
+        curlopts+=(--trace-config http --trace-ascii /dev/stderr)
+    fi
+    
+    run $CURL "${curlopts[@]}" "$@"
+}

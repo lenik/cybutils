@@ -1,0 +1,14 @@
+cybutils (1.0.1) testing; urgency=medium
+
+  * Drop C/C++ Meson build; ship Bash API clients only.
+  * Install scripts to bindir with /usr/share/cybutils/common helpers.
+  * Add man pages and bash completion for each installed command.
+  * Debian: architecture all; trim build-deps (no bas-c).
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 11 May 2026 00:00:00 +0000
+
+cybutils (1.0.0) testing; urgency=medium
+
+  * Initial release
+ 
+ -- Lenik (谢继雷) <lenik@bodz.net>  Wed, 04 Mar 2026 00:00:00 +0000

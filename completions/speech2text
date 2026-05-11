@@ -1,0 +1,20 @@
+# bash completion for speech2text -*- shell-script -*-
+
+_speech2text()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -f -u -l -q -v -h --service-url --access-key --file --url --language --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _speech2text speech2text
+
+# ex: ts=4 sw=4 et filetype=sh

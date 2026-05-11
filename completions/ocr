@@ -1,0 +1,20 @@
+# bash completion for ocr -*- shell-script -*-
+
+_ocr()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -b -f -u -q -v -h --service-url --access-key --ppocr --base64 --file --url --language-type --detect-direction --detect-language --paragraph --probability --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _ocr ocr
+
+# ex: ts=4 sw=4 et filetype=sh

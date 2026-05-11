@@ -1,0 +1,68 @@
+#!/bin/bash
+    : ${RCSID:=$Id: speech2text 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="Transcribe audio (POST /api/v1/speech/transcribe)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS]"}
+
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+
+    . shlib-import cliboot
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    option -S --service-url =URL   "API base URL (env SERVICE_URL / API_BASE_URL)"
+    option -k --access-key =KEY    "Send X-Access-Key header"
+    option -f --file =PATH         "Local audio file (MP3, WAV, M4A)"
+    option -u --url =URL           "Audio URL"
+    option -l --language =LANG     "Language (default zh-CN)"
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    file=
+    url=
+    language=zh-CN
+
+function setopt() {
+    case "$1" in
+        -S|--service-url) SERVICE_URL=$2;;
+        -k|--access-key) ACCESS_KEY=$2;;
+        -f|--file) file=$2;;
+        -u|--url) url=$2;;
+        -l|--language) language=$2;;
+        -h|--help) help "$1"; exit;;
+        -q|--quiet) LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose) LOGLEVEL=$((LOGLEVEL + 1));;
+        --version) show_version; exit;;
+        *) die "invalid option: $1";;
+    esac
+}
+
+function main() {
+    [ -n "$file" ] && [ -n "$url" ] && die "use only one of --file or --url"
+    [ -z "$file" ] && [ -z "$url" ] && die "provide --file or --url"
+
+    local base u
+    u="${SERVICE_URL%/}"
+    base="$u"
+
+    local curl_args=(-H "Accept: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    
+
+    if [ -n "$file" ]; then
+        curl "${curl_args[@]}" -F "language=$language" \
+            -F "audioFile=@${file};type=application/octet-stream" \
+            "$base/api/v1/speech/transcribe"
+    else
+        curl "${curl_args[@]}" -F "language=$language" -F "audioUrl=$url" \
+            "$base/api/v1/speech/transcribe"
+    fi
+    printf '\n'
+}
+
+boot "$@"

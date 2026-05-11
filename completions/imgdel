@@ -1,0 +1,20 @@
+# bash completion for imgdel -*- shell-script -*-
+
+_imgdel()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -b -f -u -c -N -q -v -h --service-url --access-key --base64 --file --url --cont-sign --dry-run --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _imgdel imgdel
+
+# ex: ts=4 sw=4 et filetype=sh

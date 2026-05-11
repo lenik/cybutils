@@ -1,0 +1,99 @@
+#!/bin/bash
+    : ${RCSID:=$Id: ocr 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="OCR recognize (POST /api/v1/ocr/recognize)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS] [IMAGE]"}
+
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+
+    . shlib-import cliboot
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    option -S --service-url =URL   "API base URL"
+    option -k --access-key =KEY    "Send X-Access-Key header"
+    option --ppocr                 "Use /recognize/ppocr endpoint"
+    option -b --base64 =STR        "Image as base64"
+    option -f --file =PATH         "Local image file"
+    option -u --url =URL           "Image URL"
+    option --language-type =CODE   "Default CHN_ENG"
+    option --detect-direction =BOOL
+    option --detect-language =BOOL
+    option --paragraph =BOOL
+    option --probability =BOOL
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    use_ppocr=0
+    mode=
+    val=
+    language_type=CHN_ENG
+    detect_direction=
+    detect_language=
+    paragraph=
+    probability=
+
+function setopt() {
+    case "$1" in
+        -S|--service-url) SERVICE_URL=$2;;
+        -k|--access-key) ACCESS_KEY=$2;;
+        --ppocr) use_ppocr=1;;
+        -b|--base64) mode=base64 val=$2;;
+        -f|--file) mode=file val=$2;;
+        -u|--url) mode=url val=$2;;
+        --language-type) language_type=$2;;
+        --detect-direction) detect_direction=$2;;
+        --detect-language) detect_language=$2;;
+        --paragraph) paragraph=$2;;
+        --probability) probability=$2;;
+        -h|--help) help "$1"; exit;;
+        -q|--quiet) LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose) LOGLEVEL=$((LOGLEVEL + 1));;
+        --version) show_version; exit;;
+        *) die "invalid option: $1";;
+    esac
+}
+
+function main() {
+    if [ -z "$mode" ] && [ $# -eq 1 ]; then
+        mode=file
+        val=$1
+        shift
+    fi
+    [ -n "$mode" ] || die "provide image via -b, -f, -u, or a file path argument"
+    [ $# -eq 0 ] || die "unexpected arguments: $*"
+
+    local base path curl_args form
+    base="${SERVICE_URL%/}"
+    if [ "$use_ppocr" -eq 1 ]; then
+        path=recognize/ppocr
+    else
+        path=recognize
+    fi
+
+    curl_args=(-H "Accept: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    
+
+    form=()
+    case "$mode" in
+        base64) form+=(-F "image=$val");;
+        file) form+=(-F "imageFile=@${val};type=application/octet-stream");;
+        url) form+=(-F "url=$val");;
+    esac
+    form+=(-F "language_type=$language_type")
+    [ -n "$detect_direction" ] && form+=(-F "detect_direction=$detect_direction")
+    [ -n "$detect_language" ] && form+=(-F "detect_language=$detect_language")
+    [ -n "$paragraph" ] && form+=(-F "paragraph=$paragraph")
+    [ -n "$probability" ] && form+=(-F "probability=$probability")
+
+    curl "${curl_args[@]}" "${form[@]}" "$base/api/v1/ocr/$path"
+    printf '\n'
+}
+
+boot "$@"

@@ -1,0 +1,20 @@
+# bash completion for imgput -*- shell-script -*-
+
+_imgput()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -b -f -u -t -i -o -n -p -d -m -N -q -v -h --service-url --access-key --base64 --file --url --tag --id --object-id --name --filename --dir --description --message --data --dry-run --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _imgput imgput
+
+# ex: ts=4 sw=4 et filetype=sh

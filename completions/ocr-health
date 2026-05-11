@@ -1,0 +1,20 @@
+# bash completion for ocr-health -*- shell-script -*-
+
+_ocr_health()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -q -v -h --service-url --access-key --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _ocr_health ocr-health
+
+# ex: ts=4 sw=4 et filetype=sh

@@ -1,0 +1,269 @@
+#!/bin/bash
+    : ${RCSID:=$Id: imgput 1.0.0 2026-05-09 - $}
+    : ${PROGRAM_TITLE:="Add image to gallery (POST /api/v1/images/)"}
+    : ${PROGRAM_SYNTAX:="[OPTIONS] [IMAGE]"}
+    
+    __FILE__="${BASH_SOURCE[0]}"
+    __DIR__="${__FILE__%/*}"
+
+    . shlib-import cliboot
+    if [ -f "$__DIR__/common" ]; then
+        . "$__DIR__/common"
+    else
+        . "@PKGDATADIR@/common"
+    fi
+
+    option -S --service-url =URL    "API base URL"
+    option -k --access-key =KEY     "Send X-Access-Key header"
+    option -b --base64 =STR         "Image as base64"
+    option -f --file =PATH          "Local image file"
+    option -u --url =URL            "Image URL"
+    option -t --tag =TAG            "Tag (repeat)"
+    option -i --id =ID              "brief.id"
+    option -o --object-id =OID      "brief.oid"
+    option -n --name =NAME          "brief.name"
+    option    --filename =NAME      "brief.filename"
+    option -p --dir =DIR            "brief.dir"
+    option -d --description =TEXT   "brief.description"
+    option -m --message =TEXT       "brief.message"
+    option    --data =JSON          "brief.data (JSON object)"
+    option -N --dry-run             "dry run, show what would be sent"
+    option -q --quiet
+    option -v --verbose
+    option -h --help
+    option    --version
+
+    opt_mode=
+    opt_image=
+    opt_tags=()
+    opt_id=
+    opt_oid=
+    opt_name=
+    opt_filename=
+    opt_dir=
+    opt_description=
+    opt_message=
+    opt_data=
+    opt_exif=0
+    opt_dry_run=0
+
+    JQ=/usr/bin/jq
+    [ -x "$JQ" ] || JQ=$( which jq ) || die "jq not found"
+    
+function brief_json_build() {
+    local id="$1"
+    local oid="$2"
+    local name="$3"
+    local filename="$4"
+    local dir="$5"
+    local description="$6"
+    local message="$7"
+    local data_json="$8"
+    local exif_json="$9"
+
+    local jqopts=()
+    local -A template=()
+    function jq_arg() {
+        local key="$1" val="$2" json="$3" mixin="$4"
+        if [ -n "$val" ]; then
+            if [ "$json" == 1 ]; then
+                if [ "${val:0:1}" == '&' ]; then
+                    val="${val:1}"
+                    mixin=1
+                fi
+                jqopts+=(--argjson "$key" "$val")
+            elif [[ "$val" =~ ^[0-9]+$ ]]; then
+                jqopts+=(--argjson "$key" "$val")
+            else
+                jqopts+=(--arg "$key" "$val")
+            fi
+            if [ "$mixin" != 1 ]; then
+                template[$key]="$val"
+            fi
+        else
+            jqopts+=(--arg "$key" "$val")
+        fi
+    }
+
+    jq_arg id "$id"
+    jq_arg oid "$oid"
+    jq_arg name "$name"
+    jq_arg filename "$filename"
+    jq_arg dir "$dir"
+    jq_arg description "$description"
+    jq_arg message "$message"
+    jq_arg data "$data_json" 1
+    jq_arg exif "$exif_json" 1
+
+    local doc='{ ' i=0
+    for key in "${!template[@]}"; do
+        local val=${template[$key]}
+        if [ -z "$val" ]; then
+            continue
+        fi
+        local field_ref="\$$key"
+        if [ $i -gt 0 ]; then
+            doc+=', '
+        fi
+        doc+="\"$key\": $field_ref"
+        i=$((i + 1))
+    done
+    doc+=' }'
+
+    for var in data_json exif_json; do
+        local val=${!var}
+        if [ "${val:0:1}" == '&' ]; then # mixin
+            local field=${var%_json}
+            doc+=" + (\$field | fromjson)"
+        fi
+    done
+    run "$JQ" -c -n "${jqopts[@]}" "$doc"
+}
+
+function setopt() {
+    case "$1" in
+        -S|--service-url)   SERVICE_URL=$2;;
+        -k|--access-key)    ACCESS_KEY=$2;;
+        -b|--base64)        opt_mode=base64 opt_image=$2;;
+        -f|--file)          opt_mode=file   opt_image=$2;;
+        -u|--url)           opt_mode=url    opt_image=$2;;
+        -t|--tag)           opt_tags+=($2);;
+        -i|--id)            opt_id=$2;;
+        -o|--object-id)     opt_oid=$2;;
+        -n|--name)          opt_name=$2;;
+        --filename)         opt_filename=$2;;
+        -p|--dir)           opt_dir=$2;;
+        -d|--description)   opt_description=$2;;
+        -m|--message)       opt_message=$2;;
+        --data)             opt_data=$2;;
+        -E|--exif)          opt_exif=1;;
+        -N|--dry-run)       opt_dry_run=1;;
+        -h|--help)          help "$1"; exit;;
+        -q|--quiet)         LOGLEVEL=$((LOGLEVEL - 1));;
+        -v|--verbose)       LOGLEVEL=$((LOGLEVEL + 1));;
+        --version)          show_version; exit;;
+        *)                  die "invalid option: $1";;
+    esac
+}
+
+function load_exif() {
+    local image="$1" raw
+    command -v exiftool >/dev/null 2>&1 || return 0
+
+    if ! raw=$(exiftool -json -n -charset utf8 "$image" 2>/dev/null); then
+        _log3 "failed to load EXIF from $image"
+        echo "{}"
+        return 1
+    fi
+
+    "$JQ" -e -c '
+        .[0]
+        | del(.SourceFile)
+        | with_entries(
+            .value as $v
+            | select((($v | type) != "string") or (($v | length) <= 16384))
+          )
+    ' <<<"$raw"
+}
+
+function main() {
+    if [ -z "$opt_mode" ] && [ $# -eq 1 ]; then
+        opt_mode=file
+        opt_image=$1
+        shift
+    fi
+    [ -n "$opt_mode" ] || die "provide image via -b, -f, -u, or a file path argument"
+    [ $# -eq 0 ] || die "unexpected arguments: $*"
+
+    local dir filename name ext
+    local protocol host port path query anchor
+    local exif
+    local form=()
+
+    filename=
+    dir=
+    case "$opt_mode" in
+        base64)
+            form+=(-F "image=$opt_image")
+            ;;
+
+        file)
+            [ -f "$opt_image" ] || die "file not found: $opt_image"
+            form+=(-F "imageFile=@${opt_image};type=application/octet-stream")
+            
+            filename="${opt_image##*/}"
+            if [ "$filename" != "$opt_image" ]; then
+                dir="${opt_image%/*}"
+            fi
+
+            [ -z "$opt_filename" ] && opt_filename="$filename"
+            [ -z "$opt_dir" ] && opt_dir="$dir"
+
+            if [ "$opt_exif" -eq 1 ]; then
+                exif=$(load_exif "$opt_image")
+            else
+                exif=
+            fi
+            ;;
+        url)
+            form+=(-F "url=$opt_image")
+
+            s="$opt_image"
+            
+            anchor="${s##*\#}"
+            s="${s%%*\#}"
+            [ "$anchor" != "$s" ] && anchor=
+            
+            filename="${s##*/}"
+            if [ "$filename" != "$s" ]; then
+                dir="${s%/*}"
+            fi
+
+            [ -z "$opt_filename" ] && opt_filename="$filename"
+            [ -z "$opt_dir" ] && opt_dir="$dir"
+            ;;
+        *)
+            die "internal: bad mode";;
+    esac
+
+    if [ -z "$filename" ]; then
+        filename="$opt_filename"
+    fi
+    if [ -z "$opt_name" ]; then
+        name="${filename%.*}"
+        ext="${filename##*.}"
+        if [ "$name" == "$filename" ]; then
+            ext=
+        fi
+        opt_name="${name}"
+    fi
+
+    local tags_str=
+    for tag in "${opt_tags[@]}"; do
+        if [ -n "$tags_str" ]; then
+            tags_str="${tags_str},${tag}"
+        else
+            tags_str="${tag}"
+        fi
+    done
+    [ -n "$tags_str" ] && form+=(-F "tags=$tags_str")
+
+    local brief curl_args
+    brief=$(brief_json_build \
+        "$opt_id" \
+        "$opt_oid" \
+        "$opt_name" \
+        "$opt_filename" \
+        "$opt_dir" \
+        "$opt_description" \
+        "$opt_message" \
+        "$opt_data" \
+        "$exif")
+    form+=(-F "brief=$brief")
+
+    curl_args=(-H "Accept: application/json")
+    [ -n "$ACCESS_KEY" ] && curl_args+=(-H "X-Access-Key: $ACCESS_KEY")
+    curl "${curl_args[@]}" "${form[@]}" "${SERVICE_URL%/}/api/v1/images/"
+}
+
+boot "$@"

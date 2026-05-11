@@ -1,0 +1,20 @@
+# bash completion for txt2sql -*- shell-script -*-
+
+_txt2sql()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -m -D -q -v -h --service-url --access-key --message --ddl-file --db-ddl --max-tokens --model --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _txt2sql txt2sql
+
+# ex: ts=4 sw=4 et filetype=sh

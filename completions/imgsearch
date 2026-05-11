@@ -1,0 +1,20 @@
+# bash completion for imgsearch -*- shell-script -*-
+
+_imgsearch()
+{
+    local cur prev words cword split
+    _init_completion -s || return
+
+    $split && return
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=( $( compgen -W '-S -k -b -f -u -t -q -v -h --service-url --access-key --base64 --file --url --tag --tag-logic --pn --rn --quiet --verbose --help --version' -- "$cur" ) )
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    _filedir
+} &&
+    complete -F _imgsearch imgsearch
+
+# ex: ts=4 sw=4 et filetype=sh
